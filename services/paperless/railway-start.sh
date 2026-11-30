@@ -36,6 +36,23 @@ if [ "${#k}" -lt 32 ]; then
 	export PAPERLESS_SECRET_KEY="$(rnd)$(rnd)"
 fi
 unset k
+url=${PAPERLESS_URL:-}
+case "$url" in
+http://?* | https://?*) ;;
+*)
+	if [ -n "${RAILWAY_PUBLIC_DOMAIN:-}" ]; then
+		[ -n "$url" ] && warn "PAPERLESS_URL='$url' is not an http(s) URL; using https://$RAILWAY_PUBLIC_DOMAIN"
+		export PAPERLESS_URL="https://$RAILWAY_PUBLIC_DOMAIN"
+	else
+		unset PAPERLESS_URL
+	fi
+	;;
+esac
+unset url
+# Railway's healthcheck sends Host: healthcheck.railway.app.
+if [ -n "${PAPERLESS_URL:-}" ] || [ -n "${PAPERLESS_ALLOWED_HOSTS+x}" ]; then
+	export PAPERLESS_ALLOWED_HOSTS="${PAPERLESS_ALLOWED_HOSTS:+$PAPERLESS_ALLOWED_HOSTS,}healthcheck.railway.app"
+fi
 for v in PAPERLESS_DATA_DIR PAPERLESS_MEDIA_ROOT PAPERLESS_CONSUMPTION_DIR; do
 	case "${!v:-}" in
 	/data/*) ;;
