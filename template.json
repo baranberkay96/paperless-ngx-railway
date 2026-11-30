@@ -1,0 +1,346 @@
+{
+  "name": "Paperless-ngx 3.5 Document Manager",
+  "description": "Scan, OCR and search all your documents, with Office file support.",
+  "category": "Other",
+  "tags": [
+    "paperless-ngx",
+    "paperless",
+    "documents",
+    "ocr",
+    "dms",
+    "archive",
+    "self-hosted"
+  ],
+  "image": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/paperless-ngx.svg",
+  "upstream": {
+    "paperless-ngx": "ghcr.io/paperless-ngx/paperless-ngx:3.5.1@sha256:8508853b8a0f8394074260957d0be186c8c64f346973b24a7583de4580f306b9 (v3.5.1, 2026-11-18)",
+    "gotenberg": "gotenberg/gotenberg:8.38.0@sha256:c36cdd730893e3941d27a196ff8b68675e473642d067ec7ee3668b9adaa37b75 (as in upstream docker-compose.postgres-tika.yml v3.5.1)",
+    "tika": "apache/tika:3.3.1.0@sha256:90b7fa1dc018434075fce9e1d9b88b1e3d0ea6979d0cf86e116c79a8073ae973 (as in upstream compose)",
+    "postgres": "ghcr.io/railwayapp-templates/postgres-ssl:18.6@sha256:4fc833b43d2aaf6ecc9b18615f5533602b723a32d0e2efe2dae8ca0f7217c863",
+    "redis": "redis:8.2.11@sha256:b0b01167ff47bc3868e56a967895a26be4230891a1f42a78ab61cdd227accc8d",
+    "checked": "2026-11-30"
+  },
+  "services": {
+    "Paperless-ngx": {
+      "icon": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/paperless-ngx.svg",
+      "source": {
+        "image": "ghcr.io/paperless-ngx/paperless-ngx:3.5.1@sha256:8508853b8a0f8394074260957d0be186c8c64f346973b24a7583de4580f306b9"
+      },
+      "startCommand": "/bin/bash -c 'log() { echo \"[paperless-start] $*\"; }; rnd() { head -c 48 /dev/urandom | base64 | tr -dc A-Za-z0-9 | head -c 40; }; case \"${PORT:-}\" in \"\" | *[!0-9]*) log \"PORT=${PORT:-} is not a number, using 8000\"; export PORT=8000 ;; esac; export PAPERLESS_PORT=\"$PORT\"; U=\"${PAPERLESS_ADMIN_USER:-}\"; case \"$U\" in \"\" | *[!A-Za-z0-9._@+-]*) log \"WARNING: PAPERLESS_ADMIN_USER is empty or invalid, using admin\"; export PAPERLESS_ADMIN_USER=admin ;; esac; P=\"${PAPERLESS_ADMIN_PASSWORD:-}\"; if [ ${#P} -lt 12 ] || [ ${#P} -gt 128 ]; then log \"WARNING: PAPERLESS_ADMIN_PASSWORD must be 12-128 characters (got ${#P}).\"; log \"On a new install the admin gets a random password nobody knows (login LOCKED).\"; log \"Fix: set PAPERLESS_ADMIN_PASSWORD (12-128 characters), delete the volume data or reset it with: railway ssh, then python3 manage.py changepassword (in /usr/src/paperless/src).\"; export PAPERLESS_ADMIN_PASSWORD=\"$(rnd)\"; fi; unset P U; K=\"${PAPERLESS_SECRET_KEY:-}\"; if [ ${#K} -lt 32 ]; then log \"WARNING: PAPERLESS_SECRET_KEY is shorter than 32 characters; using a random one (sessions end on every restart).\"; export PAPERLESS_SECRET_KEY=\"$(rnd)$(rnd)\"; fi; unset K; for V in PAPERLESS_DATA_DIR PAPERLESS_MEDIA_ROOT PAPERLESS_CONSUMPTION_DIR; do D=\"$(printenv \"$V\")\"; case \"$D\" in /data/*) ;; *) log \"WARNING: $V=$D is not on the volume (/data); using the default\"; unset \"$V\" ;; esac; done; export PAPERLESS_DATA_DIR=\"${PAPERLESS_DATA_DIR:-/data/data}\" PAPERLESS_MEDIA_ROOT=\"${PAPERLESS_MEDIA_ROOT:-/data/media}\" PAPERLESS_CONSUMPTION_DIR=\"${PAPERLESS_CONSUMPTION_DIR:-/data/consume}\"; mkdir -p \"$PAPERLESS_DATA_DIR\" \"$PAPERLESS_MEDIA_ROOT\" \"$PAPERLESS_CONSUMPTION_DIR\" /data/export; rm -rf /data/lost+found; rmdir /usr/src/paperless/export 2>/dev/null; ln -sfn /data/export /usr/src/paperless/export 2>/dev/null; chown paperless:paperless /data/export 2>/dev/null || true; log \"admin $PAPERLESS_ADMIN_USER; port $PORT; data on /data\"; exec /init' paperless-start",
+      "healthcheckPath": "/accounts/login/",
+      "healthcheckTimeout": 900,
+      "restartPolicyType": "ALWAYS",
+      "numReplicas": 1,
+      "publicDomain": true,
+      "targetPort": 8000,
+      "tcpProxy": null,
+      "volume": {
+        "mountPath": "/data"
+      },
+      "variables": {
+        "PORT": {
+          "defaultValue": "8000",
+          "description": "Port of the Paperless-ngx web server; the domain and the healthcheck use it.",
+          "required": false
+        },
+        "PAPERLESS_URL": {
+          "defaultValue": "https://${{RAILWAY_PUBLIC_DOMAIN}}",
+          "description": "Public URL (CSRF/allowed hosts). Change it when you add a custom domain.",
+          "required": false
+        },
+        "PAPERLESS_ADMIN_USER": {
+          "defaultValue": "admin",
+          "description": "Admin user created on the first start.",
+          "required": false
+        },
+        "PAPERLESS_ADMIN_PASSWORD": {
+          "defaultValue": "${{secret(24, \"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789\")}}",
+          "description": "Admin password (generated, 12-128 chars). Used only when the admin is created; later change it in Paperless.",
+          "required": false
+        },
+        "PAPERLESS_SECRET_KEY": {
+          "defaultValue": "${{secret(64)}}",
+          "description": "Django secret key (generated). Changing it signs everyone out.",
+          "required": false
+        },
+        "PAPERLESS_DBENGINE": {
+          "defaultValue": "postgresql",
+          "description": "Database engine.",
+          "required": false
+        },
+        "PAPERLESS_DBHOST": {
+          "defaultValue": "${{Postgres.RAILWAY_PRIVATE_DOMAIN}}",
+          "description": "Postgres host (private network).",
+          "required": false
+        },
+        "PAPERLESS_DBPORT": {
+          "defaultValue": "5432",
+          "description": "Postgres port.",
+          "required": false
+        },
+        "PAPERLESS_DBNAME": {
+          "defaultValue": "${{Postgres.POSTGRES_DB}}",
+          "description": "Postgres database.",
+          "required": false
+        },
+        "PAPERLESS_DBUSER": {
+          "defaultValue": "${{Postgres.POSTGRES_USER}}",
+          "description": "Postgres user.",
+          "required": false
+        },
+        "PAPERLESS_DBPASS": {
+          "defaultValue": "${{Postgres.POSTGRES_PASSWORD}}",
+          "description": "Postgres password (from the Postgres service).",
+          "required": false
+        },
+        "PAPERLESS_REDIS": {
+          "defaultValue": "${{Redis.REDIS_URL}}",
+          "description": "Redis URL for the task queue (private network).",
+          "required": false
+        },
+        "PAPERLESS_TIKA_ENABLED": {
+          "defaultValue": "1",
+          "description": "Use Tika and Gotenberg to read Office documents and emails.",
+          "required": false
+        },
+        "PAPERLESS_TIKA_ENDPOINT": {
+          "defaultValue": "http://${{Tika.RAILWAY_PRIVATE_DOMAIN}}:9998",
+          "description": "Tika server (private network).",
+          "required": false
+        },
+        "PAPERLESS_TIKA_GOTENBERG_ENDPOINT": {
+          "defaultValue": "http://${{Gotenberg.RAILWAY_PRIVATE_DOMAIN}}:3000",
+          "description": "Gotenberg server (private network).",
+          "required": false
+        },
+        "PAPERLESS_DATA_DIR": {
+          "defaultValue": "/data/data",
+          "description": "Database-independent data (search index, classifier) on the volume.",
+          "required": false
+        },
+        "PAPERLESS_MEDIA_ROOT": {
+          "defaultValue": "/data/media",
+          "description": "Stored documents on the volume.",
+          "required": false
+        },
+        "PAPERLESS_CONSUMPTION_DIR": {
+          "defaultValue": "/data/consume",
+          "description": "Folder watched for new files on the volume.",
+          "required": false
+        },
+        "PAPERLESS_OCR_LANGUAGE": {
+          "defaultValue": "eng",
+          "description": "OCR language(s), e.g. eng+deu. Extra languages: also set PAPERLESS_OCR_LANGUAGES (installed at start).",
+          "required": false
+        },
+        "PAPERLESS_TIME_ZONE": {
+          "defaultValue": "UTC",
+          "description": "Time zone, e.g. Europe/Istanbul.",
+          "required": false
+        },
+        "PAPERLESS_TASK_WORKERS": {
+          "defaultValue": "1",
+          "description": "Parallel document processing tasks (raise with more RAM/CPU).",
+          "required": false
+        },
+        "PAPERLESS_THREADS_PER_WORKER": {
+          "defaultValue": "1",
+          "description": "OCR threads per task.",
+          "required": false
+        },
+        "PAPERLESS_WEBSERVER_WORKERS": {
+          "defaultValue": "1",
+          "description": "Web server worker processes.",
+          "required": false
+        },
+        "RAILWAY_DEPLOYMENT_DRAINING_SECONDS": {
+          "defaultValue": "30",
+          "description": "Seconds to finish running tasks on redeploy.",
+          "required": false
+        }
+      }
+    },
+    "Gotenberg": {
+      "icon": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/gotenberg.png",
+      "source": {
+        "image": "gotenberg/gotenberg:8.38.0@sha256:c36cdd730893e3941d27a196ff8b68675e473642d067ec7ee3668b9adaa37b75"
+      },
+      "startCommand": "gotenberg --chromium-disable-javascript=true --chromium-allow-list=^file:///tmp/.* --api-port=3000",
+      "healthcheckPath": "/health",
+      "healthcheckTimeout": 300,
+      "restartPolicyType": "ALWAYS",
+      "numReplicas": 1,
+      "publicDomain": false,
+      "targetPort": null,
+      "tcpProxy": null,
+      "variables": {
+        "PORT": {
+          "defaultValue": "3000",
+          "description": "Gotenberg API port (private); the healthcheck uses it.",
+          "required": false
+        }
+      }
+    },
+    "Tika": {
+      "icon": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/apache.svg",
+      "source": {
+        "image": "apache/tika:3.3.1.0@sha256:90b7fa1dc018434075fce9e1d9b88b1e3d0ea6979d0cf86e116c79a8073ae973"
+      },
+      "startCommand": null,
+      "healthcheckPath": "/tika",
+      "healthcheckTimeout": 300,
+      "restartPolicyType": "ALWAYS",
+      "numReplicas": 1,
+      "publicDomain": false,
+      "targetPort": null,
+      "tcpProxy": null,
+      "variables": {
+        "PORT": {
+          "defaultValue": "9998",
+          "description": "Tika server port (private); the healthcheck uses it.",
+          "required": false
+        },
+        "JAVA_TOOL_OPTIONS": {
+          "defaultValue": "-XX:MaxRAMPercentage=60",
+          "description": "Java heap limit relative to the service memory.",
+          "required": false
+        }
+      }
+    },
+    "Postgres": {
+      "icon": "https://devicons.railway.app/i/postgresql.svg",
+      "source": {
+        "image": "ghcr.io/railwayapp-templates/postgres-ssl:18.6@sha256:4fc833b43d2aaf6ecc9b18615f5533602b723a32d0e2efe2dae8ca0f7217c863"
+      },
+      "startCommand": null,
+      "preDeployCommand": null,
+      "healthcheckPath": null,
+      "healthcheckTimeout": null,
+      "restartPolicyType": "ON_FAILURE",
+      "restartPolicyMaxRetries": 10,
+      "numReplicas": 1,
+      "cronSchedule": null,
+      "publicDomain": false,
+      "targetPort": null,
+      "tcpProxy": null,
+      "volume": {
+        "mountPath": "/var/lib/postgresql/data"
+      },
+      "variables": {
+        "PGDATA": {
+          "defaultValue": "/var/lib/postgresql/data/pgdata",
+          "description": "Location where the database will be initialized",
+          "required": false
+        },
+        "PGHOST": {
+          "defaultValue": "${{RAILWAY_PRIVATE_DOMAIN}}",
+          "description": "Railway Private Domain Name.",
+          "required": false
+        },
+        "PGPORT": {
+          "defaultValue": "5432",
+          "description": "Port to connect to Postgres.",
+          "required": false
+        },
+        "PGUSER": {
+          "defaultValue": "${{ POSTGRES_USER }}",
+          "description": "Required variable for Data panel",
+          "required": false
+        },
+        "PGDATABASE": {
+          "defaultValue": "${{POSTGRES_DB}}",
+          "description": "Required variable for the data panel.",
+          "required": false
+        },
+        "PGPASSWORD": {
+          "defaultValue": "${{POSTGRES_PASSWORD}}",
+          "description": "Required variable for Data panel",
+          "required": false
+        },
+        "POSTGRES_DB": {
+          "defaultValue": "paperless",
+          "description": "Default database created when image is started.",
+          "required": false
+        },
+        "DATABASE_URL": {
+          "defaultValue": "postgresql://${{PGUSER}}:${{POSTGRES_PASSWORD}}@${{RAILWAY_PRIVATE_DOMAIN}}:5432/${{PGDATABASE}}",
+          "description": "Private connection URL (Paperless-ngx uses the parts).",
+          "required": false
+        },
+        "POSTGRES_USER": {
+          "defaultValue": "postgres",
+          "description": "User to connect to Postgres DB",
+          "required": false
+        },
+        "SSL_CERT_DAYS": {
+          "defaultValue": "820",
+          "description": "SSL certificate expiry in days.",
+          "required": false
+        },
+        "POSTGRES_PASSWORD": {
+          "defaultValue": "${{ secret(32, \"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ\") }}",
+          "description": "Password to connect to DB",
+          "required": false
+        },
+        "RAILWAY_DEPLOYMENT_DRAINING_SECONDS": {
+          "defaultValue": "60",
+          "description": "Allow Postgres to cleanly shut down",
+          "required": false
+        }
+      }
+    },
+    "Redis": {
+      "icon": "https://cdn.sanity.io/images/sy1jschh/production/0ce0bfdcfbdbf69662b1116671f97c2dd788b655-157x157.svg",
+      "source": {
+        "image": "redis:8.2.11@sha256:b0b01167ff47bc3868e56a967895a26be4230891a1f42a78ab61cdd227accc8d"
+      },
+      "startCommand": "/bin/sh -c \"rm -rf $RAILWAY_VOLUME_MOUNT_PATH/lost+found/ && exec docker-entrypoint.sh redis-server --requirepass $REDIS_PASSWORD --save 60 1 --dir $RAILWAY_VOLUME_MOUNT_PATH\"",
+      "preDeployCommand": null,
+      "healthcheckPath": null,
+      "healthcheckTimeout": null,
+      "restartPolicyType": "ON_FAILURE",
+      "restartPolicyMaxRetries": 10,
+      "numReplicas": 1,
+      "cronSchedule": null,
+      "publicDomain": false,
+      "targetPort": null,
+      "tcpProxy": null,
+      "volume": {
+        "mountPath": "/data"
+      },
+      "variables": {
+        "REDISHOST": {
+          "defaultValue": "${{RAILWAY_PRIVATE_DOMAIN}}",
+          "description": "Private network hostname of the Redis service.",
+          "required": false
+        },
+        "REDISPORT": {
+          "defaultValue": "6379",
+          "description": "Port that Redis listens on.",
+          "required": false
+        },
+        "REDISUSER": {
+          "defaultValue": "default",
+          "description": "Username for authenticating with Redis.",
+          "required": false
+        },
+        "REDIS_PASSWORD": {
+          "defaultValue": "${{ secret(32, \"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ\") }}",
+          "description": "Randomly generated password for authenticating with Redis.",
+          "required": false
+        },
+        "REDISPASSWORD": {
+          "defaultValue": "${{REDIS_PASSWORD}}",
+          "description": "Alias of REDIS_PASSWORD.",
+          "required": false
+        },
+        "REDIS_URL": {
+          "defaultValue": "redis://${{ REDISUSER }}:${{ REDIS_PASSWORD }}@${{ REDISHOST }}:${{ REDISPORT }}",
+          "description": "Private connection URL used by Paperless-ngx (Celery broker).",
+          "required": false
+        }
+      }
+    }
+  },
+  "buckets": []
+}
