@@ -12,7 +12,7 @@
 
 ## Written for this template
 
-`services/paperless/paperless-start.sh`, `services/to-template.py` (adapted from our own Mongo Express template), `template.json`, `README.md`, `TEMPLATE.md`, this file. MIT, © 2026 the template author. Nothing is built; the start command runs the image's own `/init`.
+`services/paperless/Dockerfile`, `services/paperless/railway-start.sh`, `template.json`, `README.md`, `TEMPLATE.md`, this file. MIT, © 2026 the template author. The service is built from the official image plus `railway-start.sh`, which runs the image's own s6 init and service scripts (unmodified) without s6's PID-1 init.
 
 ## Upstream sources checked (2026-11-30, read only; nothing was executed locally)
 

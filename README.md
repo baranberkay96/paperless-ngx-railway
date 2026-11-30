@@ -31,7 +31,7 @@ Paperless-ngx is a Django application with a Celery worker, a scheduler and a fo
 
 | Service | Image | Role |
 |---|---|---|
-| Paperless-ngx | `ghcr.io/paperless-ngx/paperless-ngx:3.5.1` | Web UI/API, OCR worker, scheduler, consumer; volume `/data` |
+| Paperless-ngx | `paperless-ngx:3.5.1` + start script (built from this repo) | Web UI/API, OCR worker, scheduler, consumer; volume `/data` |
 | Postgres | `postgres-ssl:18` | Metadata database; volume |
 | Redis | `redis:8.2` | Celery broker; volume |
 | Gotenberg | `gotenberg/gotenberg:8.38.0` | Office and email conversion (private, JavaScript disabled) |
